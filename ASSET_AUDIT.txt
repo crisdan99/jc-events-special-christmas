@@ -1,0 +1,24 @@
+JUST-CRAFT CHRISTMAS RACE 2026 — ASSET AUDIT
+
+The archive contains one OBJ model: jce_tree_01.obj.
+It is located in events/christmas_race/models/.
+
+All declared craftable decorations, creative decorations, special blocks,
+and memorial blocks are registered by their Lua files. The decoration
+registrars do not skip entries when model or texture files are missing.
+
+All supplied PNG files remain in the mod-root textures/ directory.
+Node texture references use PNG basenames.
+
+Some referenced assets are not included in this archive yet:
+- Most craftable decoration OBJ models and their PNG textures.
+- All seven creative decoration OBJ models and their PNG textures.
+- The Christmas Ho Ho Ho sound jc_event_christmas_hoho.ogg.
+
+Add the remaining assets when ready:
+- jc_event/events/christmas_race/models/
+- jc_event/textures/
+- jc_event/sounds/
+
+Missing assets may generate warnings or missing visuals until supplied,
+but their corresponding nodes remain registered.

@@ -1,0 +1,216 @@
+
+--[[
+    JUST-CRAFT EVENTS
+    Christmas Race 2026
+
+    Archivo: registration.lua
+
+    Sistema de inscripciones.
+
+    Incluye:
+    - Registro de participantes.
+    - Cancelación de inscripciones.
+    - Consulta de participantes.
+    - Conteo de participantes.
+    - Almacenamiento permanente.
+]]
+
+local event = jc_event.events["christmas_race"]
+
+if not event then
+    core.log("error",
+        "[Christmas Race] No se encontro el evento.")
+    return
+end
+
+if not event.storage then
+    core.log("error",
+        "[Christmas Race] El almacenamiento no esta disponible.")
+    return
+end
+
+--------------------------------------------------
+-- INICIALIZAR REGISTRO
+--------------------------------------------------
+
+event.registration = event.registration or {}
+
+local saved_players = event.storage.load(
+    "participants",
+    {}
+)
+
+if type(saved_players) == "table" then
+    event.registration.players = saved_players
+else
+    event.registration.players = {}
+end
+
+event.registration.open =
+    event.registration.open or false
+
+--------------------------------------------------
+-- GUARDAR PARTICIPANTES
+--------------------------------------------------
+
+local function save_players()
+
+    local success, message = event.storage.save(
+        "participants",
+        event.registration.players
+    )
+
+    if not success then
+        core.log("error",
+            "[Christmas Race] Error al guardar participantes: "
+            .. tostring(message))
+    end
+
+    return success, message
+end
+
+--------------------------------------------------
+-- COMPROBAR REGISTRO
+--------------------------------------------------
+
+function event.registration.is_registered(player_name)
+
+    return event.registration.players[player_name] ~= nil
+end
+
+--------------------------------------------------
+-- REGISTRAR JUGADOR
+--------------------------------------------------
+
+function event.registration.register(player_name)
+
+    if type(player_name) ~= "string"
+    or player_name == "" then
+        return false, "Nombre de jugador invalido."
+    end
+
+    if not event.registration.open then
+        return false, "Las inscripciones estan cerradas."
+    end
+
+    if event.registration.is_registered(player_name) then
+        return false, "Ya estas registrado."
+    end
+
+    event.registration.players[player_name] = {
+        name = player_name,
+        registered_at = os.time(),
+        status = "registered",
+        progress = 0,
+        position = nil
+    }
+
+    local success, message = save_players()
+
+    if not success then
+        event.registration.players[player_name] = nil
+        return false, "No se pudo guardar tu registro."
+    end
+
+    return true, "Registro completado correctamente."
+end
+
+--------------------------------------------------
+-- CANCELAR REGISTRO
+--------------------------------------------------
+
+function event.registration.unregister(player_name)
+
+    if not event.registration.is_registered(player_name) then
+        return false, "El jugador no esta registrado."
+    end
+
+    local previous_data =
+        event.registration.players[player_name]
+
+    event.registration.players[player_name] = nil
+
+    local success = save_players()
+
+    if not success then
+        event.registration.players[player_name] =
+            previous_data
+
+        return false, "No se pudo guardar la cancelacion."
+    end
+
+    return true, "Registro cancelado correctamente."
+end
+
+--------------------------------------------------
+-- OBTENER PARTICIPANTES
+--------------------------------------------------
+
+function event.registration.get_players()
+
+    local players = {}
+
+    for _, data in pairs(event.registration.players) do
+        players[#players + 1] = data
+    end
+
+    table.sort(players, function(a, b)
+        return (a.registered_at or 0)
+            < (b.registered_at or 0)
+    end)
+
+    return players
+end
+
+--------------------------------------------------
+-- CONTAR PARTICIPANTES
+--------------------------------------------------
+
+function event.registration.count()
+
+    local count = 0
+
+    for _ in pairs(event.registration.players) do
+        count = count + 1
+    end
+
+    return count
+end
+
+--------------------------------------------------
+-- ABRIR INSCRIPCIONES
+--------------------------------------------------
+
+function event.registration.open_registration()
+
+    event.registration.open = true
+
+    return true
+end
+
+--------------------------------------------------
+-- CERRAR INSCRIPCIONES
+--------------------------------------------------
+
+function event.registration.close_registration()
+
+    event.registration.open = false
+
+    return true
+end
+
+--------------------------------------------------
+-- GUARDADO INICIAL
+--------------------------------------------------
+
+if not event.storage.exists("participants") then
+    save_players()
+end
+
+--------------------------------------------------
+-- FINALIZACION
+--------------------------------------------------
+
+core.log("action",
+    "[Christmas Race] Registro cargado. Participantes recuperados: "
+    .. event.registration.count())

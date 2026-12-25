@@ -1,0 +1,548 @@
+
+-- =========================================================
+-- JUST-CRAFT EVENTS
+-- Christmas Race 2026
+-- Daily Progress Rewards + Christmas Fortune
+-- =========================================================
+
+local MOD_NAME = "jc_event"
+local MOD_PATH = core.get_modpath(MOD_NAME)
+
+if not MOD_PATH then
+    return
+end
+
+local storage = core.get_mod_storage()
+
+jc_event = jc_event or {}
+jc_event.events = jc_event.events or {}
+
+local PREFIX = "jce_rewards:"
+
+-- =========================================================
+-- CONFIGURATION
+-- =========================================================
+
+local CONFIG = {
+    daily_duration = 5,
+    fortune_duration = 2,
+
+    -- One free selection per player per event day.
+    fortune_claims_per_day = 1,
+
+    -- Set this to true when the administrator is ready.
+    enabled = false
+}
+
+-- =========================================================
+-- DAILY REWARDS
+-- =========================================================
+
+local DAILY_REWARDS = {
+    [1] = {
+        name = "Just-Craft Memorial Block",
+        items = {
+            "jc_event:christmas_justcraft_memorial"
+        }
+    },
+
+    [2] = {
+        name = "Christmas Treats",
+        items = {
+            "jc_event:candy_cane",
+            "jc_event:roasted_reindeer"
+        }
+    },
+
+    [3] = {
+        name = "Gingerbread Cookie",
+        items = {
+            "jc_event:gingerbread_cookie"
+        }
+    },
+
+    -- Day 4 reward has not been decided yet.
+    [4] = {
+        name = "Reward to be announced",
+        items = {}
+    },
+
+    [5] = {
+        name = "Santa Protection Block",
+        items = {
+            "jc_event:christmas_santa_protection"
+        }
+    }
+}
+
+-- =========================================================
+-- CHRISTMAS FORTUNE
+-- =========================================================
+
+-- These are fixed, visible choices.
+-- No random selection or paid attempts.
+
+local FORTUNE_ITEMS = {
+    "jc_event:glacial_oath",
+    "jc_event:candy_pickaxe",
+    "jc_event:frost_burst_ball",
+    "jc_event:arctic_veil_potion"
+}
+
+local FORTUNE_SLOTS = {
+    1, 2, 3, 4,
+    1, 2, 3, 4,
+    1, 2, 3, 4
+}
+
+-- =========================================================
+-- STORAGE HELPERS
+-- =========================================================
+
+local function save_table(key, data)
+    storage:set_string(
+        PREFIX .. key,
+        core.serialize(data)
+    )
+end
+
+local function load_table(key)
+    local raw = storage:get_string(PREFIX .. key)
+
+    if raw == "" then
+        return {}
+    end
+
+    local data = core.deserialize(raw)
+
+    if type(data) ~= "table" then
+        return {}
+    end
+
+    return data
+end
+
+local function get_start_time()
+    return storage:get_int(PREFIX .. "start_time")
+end
+
+local function get_current_day(duration)
+    local start_time = get_start_time()
+
+    if start_time <= 0 then
+        return 0
+    end
+
+    local elapsed = os.time() - start_time
+    local day = math.floor(elapsed / 86400) + 1
+
+    if day < 1 or day > duration then
+        return 0
+    end
+
+    return day
+end
+
+local function is_active()
+    return storage:get_int(PREFIX .. "active") == 1
+end
+
+-- =========================================================
+-- PLAYER DATA
+-- =========================================================
+
+local function get_player_data(player_name)
+    local data = load_table("players")
+
+    if not data[player_name] then
+        data[player_name] = {
+            daily_claims = {},
+            fortune_claims = {},
+            daily_progress = 0
+        }
+    end
+
+    return data, data[player_name]
+end
+
+local function save_player_data(player_name, data)
+    local all_data = load_table("players")
+    all_data[player_name] = data
+
+    save_table("players", all_data)
+end
+
+-- =========================================================
+-- INVENTORY DELIVERY
+-- =========================================================
+
+local function give_items(player, items)
+    local inventory = player:get_inventory()
+
+    for _, item_name in ipairs(items) do
+        local stack = ItemStack(item_name)
+
+        if not stack:is_empty() then
+            local leftover = inventory:add_item("main", stack)
+
+            if not leftover:is_empty() then
+                core.add_item(player:get_pos(), leftover)
+            end
+        else
+            core.log(
+                "error",
+                "[JC Event] Invalid reward item: " .. item_name
+            )
+        end
+    end
+end
+
+-- =========================================================
+-- DAILY PROGRESS
+-- =========================================================
+
+local function claim_daily_reward(player, day)
+    local player_name = player:get_player_name()
+
+    local all_data, data = get_player_data(player_name)
+    local day_key = tostring(day)
+
+    if data.daily_claims[day_key] then
+        return false, "You have already received this day's reward."
+    end
+
+    local reward = DAILY_REWARDS[day]
+
+    if not reward then
+        return false, "This reward is not configured."
+    end
+
+    if #reward.items == 0 then
+        return false, "This day's reward has not been configured yet."
+    end
+
+    give_items(player, reward.items)
+
+    data.daily_claims[day_key] = true
+    data.daily_progress = data.daily_progress + 1
+
+    all_data[player_name] = data
+    save_table("players", all_data)
+
+    return true, "Daily reward received: " .. reward.name
+end
+
+local function process_daily_login(player)
+    if not is_active() then
+        return
+    end
+
+    local day = get_current_day(CONFIG.daily_duration)
+
+    if day == 0 then
+        return
+    end
+
+    local success, message = claim_daily_reward(player, day)
+
+    if success then
+        core.chat_send_player(
+            player:get_player_name(),
+            "[Christmas Race] " .. message
+        )
+    elseif day == 4 then
+        core.chat_send_player(
+            player:get_player_name(),
+            "[Christmas Race] Day 4 is active. Its reward will be announced."
+        )
+    end
+end
+
+-- =========================================================
+-- FORTUNE FORMSPEC
+-- =========================================================
+
+local function get_fortune_formspec(player_name)
+    local day = get_current_day(CONFIG.fortune_duration)
+
+    if not is_active() or day == 0 then
+        return
+    end
+
+    local _, data = get_player_data(player_name)
+    local day_key = tostring(day)
+
+    local claimed = data.fortune_claims[day_key] or false
+
+    local formspec = {
+        "formspec_version[6]",
+        "size[10,9]",
+        "bgcolor[#101827;true]",
+        "box[0,0;10,0.8;#1c2a3d]",
+        "label[0.4,0.35;Christmas Fortune]",
+        "label[0.5,1.1;Day " .. day .. " of 2]",
+        "label[0.5,1.6;Choose one of the free reward spaces.]",
+        "label[0.5,2.1;All rewards are displayed before selection.]"
+    }
+
+    local positions = {
+        {0.7, 2.8}, {3.7, 2.8}, {6.7, 2.8},
+        {0.7, 4.0}, {3.7, 4.0}, {6.7, 4.0},
+        {0.7, 5.2}, {3.7, 5.2}, {6.7, 5.2},
+        {0.7, 6.4}, {3.7, 6.4}, {6.7, 6.4}
+    }
+
+    for index, position in ipairs(positions) do
+        local item_index = FORTUNE_SLOTS[index]
+        local item_name = FORTUNE_ITEMS[item_index]
+
+        local label = item_name:match(":(.+)$") or item_name
+
+        formspec[#formspec + 1] =
+            "item_image_button[" ..
+            position[1] .. "," ..
+            position[2] ..
+            ";1.2,1.0;" ..
+            item_name ..
+            ";slot_" .. index ..
+            ";]"
+
+        formspec[#formspec + 1] =
+            "label[" ..
+            (position[1] - 0.2) .. "," ..
+            (position[2] + 0.95) ..
+            ";" .. label .. "]"
+    end
+
+    if claimed then
+        formspec[#formspec + 1] =
+            "label[0.7,8.0;You have already selected today's reward.]"
+    else
+        formspec[#formspec + 1] =
+            "label[0.7,8.0;One free selection is available today.]"
+    end
+
+    formspec[#formspec + 1] =
+        "button_exit[7.5,8.0;1.8,0.7;close;Close]"
+
+    return table.concat(formspec, "")
+end
+
+-- =========================================================
+-- FORTUNE SELECTION
+-- =========================================================
+
+core.register_on_player_receive_fields(function(player, formname, fields)
+    if formname ~= "jc_event:christmas_fortune" then
+        return false
+    end
+
+    if fields.close then
+        return true
+    end
+
+    if not is_active() then
+        return true
+    end
+
+    local day = get_current_day(CONFIG.fortune_duration)
+
+    if day == 0 then
+        return true
+    end
+
+    local player_name = player:get_player_name()
+    local all_data, data = get_player_data(player_name)
+    local day_key = tostring(day)
+
+    if data.fortune_claims[day_key] then
+        core.chat_send_player(
+            player_name,
+            "[Christmas Fortune] You have already selected today's reward."
+        )
+        return true
+    end
+
+    for index = 1, 12 do
+        if fields["slot_" .. index] then
+            local item_index = FORTUNE_SLOTS[index]
+            local item_name = FORTUNE_ITEMS[item_index]
+
+            give_items(player, {item_name})
+
+            data.fortune_claims[day_key] = true
+
+            all_data[player_name] = data
+            save_table("players", all_data)
+
+            core.chat_send_player(
+                player_name,
+                "[Christmas Fortune] Reward received: " .. item_name
+            )
+
+            core.show_formspec(
+                player_name,
+                "jc_event:christmas_fortune",
+                get_fortune_formspec(player_name)
+            )
+
+            return true
+        end
+    end
+
+    return true
+end)
+
+-- =========================================================
+-- PLAYER COMMAND
+-- =========================================================
+
+core.register_chatcommand("fortuna_navidad", {
+    description = "Open Christmas Fortune.",
+
+    privs = {},
+
+    func = function(name)
+        local player = core.get_player_by_name(name)
+
+        if not player then
+            return false, "Player not found."
+        end
+
+        if not is_active() then
+            return false, "Christmas Fortune is not active."
+        end
+
+        local formspec = get_fortune_formspec(name)
+
+        if not formspec then
+            return false, "Christmas Fortune is not available today."
+        end
+
+        core.show_formspec(
+            name,
+            "jc_event:christmas_fortune",
+            formspec
+        )
+
+        return true, "Christmas Fortune opened."
+    end
+})
+
+-- =========================================================
+-- DAILY REWARDS COMMAND
+-- =========================================================
+
+core.register_chatcommand("jcr_rewards", {
+    description = "View your Christmas Race reward progress.",
+
+    privs = {},
+
+    func = function(name)
+        if not is_active() then
+            return false, "Christmas Race rewards are not active."
+        end
+
+        local player = core.get_player_by_name(name)
+
+        if not player then
+            return false, "Player not found."
+        end
+
+        local day = get_current_day(CONFIG.daily_duration)
+        local _, data = get_player_data(name)
+
+        core.chat_send_player(
+            name,
+            "[Christmas Race] Current day: " .. day .. "/5"
+        )
+
+        core.chat_send_player(
+            name,
+            "[Christmas Race] Claimed rewards: " ..
+            data.daily_progress .. "/5"
+        )
+
+        return true, "Progress displayed."
+    end
+})
+
+-- =========================================================
+-- ADMIN COMMANDS
+-- =========================================================
+
+core.register_chatcommand("jcr_rewards_start", {
+    description = "Start the Christmas Race reward systems.",
+
+    privs = {server = true},
+
+    func = function()
+        storage:set_int(PREFIX .. "start_time", os.time())
+        storage:set_int(PREFIX .. "active", 1)
+
+        return true,
+            "Christmas Race rewards and Christmas Fortune started."
+    end
+})
+
+core.register_chatcommand("jcr_rewards_stop", {
+    description = "Stop the Christmas Race reward systems.",
+
+    privs = {server = true},
+
+    func = function()
+        storage:set_int(PREFIX .. "active", 0)
+
+        return true, "Reward systems stopped."
+    end
+})
+
+core.register_chatcommand("jcr_rewards_status", {
+    description = "Check reward system status.",
+
+    privs = {server = true},
+
+    func = function()
+        if not is_active() then
+            return true, "Reward systems are inactive."
+        end
+
+        return true,
+            "Daily day: " ..
+            get_current_day(CONFIG.daily_duration) ..
+            "/5 | Fortune day: " ..
+            get_current_day(CONFIG.fortune_duration) ..
+            "/2"
+    end
+})
+
+-- =========================================================
+-- PLAYER JOIN
+-- =========================================================
+
+core.register_on_joinplayer(function(player)
+    core.after(2, function()
+        if player and player:is_player() then
+            process_daily_login(player)
+        end
+    end)
+end)
+
+-- =========================================================
+-- EVENT REGISTRATION
+-- =========================================================
+
+jc_event.events.fortuna_navidad = {
+    id = "fortuna_navidad",
+    name = "Christmas Fortune",
+    edition = "2026",
+    description = "A free Christmas reward selection event.",
+    duration_days = CONFIG.fortune_duration,
+    command = "/fortuna_navidad",
+    initialized = true
+}
+
+core.log(
+    "action",
+    "[JC Event] Daily Progress Rewards and Christmas Fortune loaded."
+)

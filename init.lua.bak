@@ -1,0 +1,151 @@
+
+--[[
+    Just-Craft Events
+    Mod: jc_event
+    Edition: Christmas
+
+    Sistema principal:
+    - Detectar y cargar eventos automáticamente.
+    - Registrar el comando /jcevents.
+    - Mostrar los eventos registrados.
+]]
+core.log("warning", "[JC DIAGNOSTICO] INIT PRINCIPAL EJECUTADO")
+
+local modpath = core.get_modpath(core.get_current_modname())
+
+core.log("warning", "[JC DIAGNOSTICO] RUTA ACTIVA: " .. modpath)
+local modname = core.get_current_modname()
+local modpath = core.get_modpath(modname)
+
+-- Tabla principal del mod
+jc_event = {}
+
+jc_event.modname = modname
+jc_event.modpath = modpath
+jc_event.events_path = modpath .. "/events"
+
+-- Lista de eventos cargados correctamente
+jc_event.loaded_events = {}
+
+--------------------------------------------------
+-- CARGADOR AUTOMÁTICO DE EVENTOS
+--------------------------------------------------
+
+local function load_event(event_name)
+
+    local event_path = jc_event.events_path .. "/" .. event_name
+    local files = core.get_dir_list(event_path, false)
+
+    local has_init = false
+
+    for _, filename in ipairs(files) do
+        if filename == "init.lua" then
+            has_init = true
+            break
+        end
+    end
+
+    if not has_init then
+        core.log("warning",
+            "[jc_event] Evento sin init.lua: " .. event_name)
+        return
+    end
+
+    local success, error_message = pcall(
+        dofile,
+        event_path .. "/init.lua"
+    )
+
+    if success then
+        table.insert(jc_event.loaded_events, event_name)
+
+        core.log("action",
+            "[jc_event] Evento cargado: " .. event_name)
+    else
+        core.log("error",
+            "[jc_event] Error en " .. event_name
+            .. ": " .. tostring(error_message))
+    end
+end
+
+local events = core.get_dir_list(
+    jc_event.events_path,
+    true
+)
+
+table.sort(events)
+
+for _, event_name in ipairs(events) do
+    load_event(event_name)
+end
+
+--------------------------------------------------
+-- INTERFAZ: LISTADO DE EVENTOS
+--------------------------------------------------
+
+function jc_event.show_events(player_name)
+
+    local entries = {}
+
+    for _, event_name in ipairs(jc_event.loaded_events) do
+        table.insert(
+            entries,
+            core.formspec_escape(event_name)
+        )
+    end
+
+    local formspec =
+        "formspec_version[4]" ..
+        "size[10,7]" ..
+        "no_prepend[]" ..
+        "bgcolor[#17202A;true]" ..
+        "label[0.5,0.5;JUST-CRAFT EVENTS]" ..
+        "label[0.5,1.0;Eventos registrados: "
+        .. #entries .. "]"
+
+    if #entries > 0 then
+        formspec = formspec ..
+            "textlist[0.5,1.5;9,4.8;event_list;"
+            .. table.concat(entries, ",")
+            .. ";0;false]"
+    else
+        formspec = formspec ..
+            "label[0.5,2.5;No hay eventos registrados.]"
+    end
+
+    core.show_formspec(
+        player_name,
+        "jc_event:events",
+        formspec
+    )
+end
+
+--------------------------------------------------
+-- COMANDO /jcevents
+--------------------------------------------------
+
+core.register_chatcommand("jcevents", {
+    params = "",
+    description = "Mostrar los eventos registrados de Just-Craft",
+
+    func = function(name, param)
+
+        local player = core.get_player_by_name(name)
+
+        if not player then
+            return false, "Este comando solo puede utilizarse dentro del juego."
+        end
+
+        jc_event.show_events(name)
+
+        return true, "Abriendo el listado de eventos."
+    end
+})
+
+--------------------------------------------------
+-- FINALIZACIÓN
+--------------------------------------------------
+
+core.log("action",
+    "[jc_event] Inicialización completada. Eventos cargados: "
+    .. #jc_event.loaded_events)

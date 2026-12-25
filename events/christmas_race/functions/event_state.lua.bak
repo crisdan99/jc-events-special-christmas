@@ -1,0 +1,272 @@
+
+--[[
+    JUST-CRAFT EVENTS
+    Christmas Race 2026
+
+    File: event_state.lua
+
+    Event state management.
+]]
+
+local event = jc_event.events["christmas_race"]
+
+if not event then
+    core.log("error", "[Christmas Race] Event not found.")
+    return
+end
+
+if not event.storage or not event.registration then
+    core.log("error", "[Christmas Race] Missing dependencies.")
+    return
+end
+
+--------------------------------------------------
+-- VALID STATES
+--------------------------------------------------
+
+local VALID_STATES = {
+    pending = true,
+    registration = true,
+    ready = true,
+    running = true,
+    paused = true,
+    finished = true
+}
+
+--------------------------------------------------
+-- LOAD SAVED STATE
+--------------------------------------------------
+
+local saved_state = event.storage.load(
+    "event_state",
+    {}
+)
+
+if type(saved_state) ~= "table" then
+    saved_state = {}
+end
+
+local initial_state = saved_state.current
+
+if not VALID_STATES[initial_state] then
+    initial_state = "pending"
+end
+
+event.state = event.state or {}
+event.state.current = initial_state
+
+if type(saved_state.registration_open) == "boolean" then
+    event.registration.open = saved_state.registration_open
+else
+    event.registration.open =
+        (initial_state == "registration")
+end
+
+--------------------------------------------------
+-- SAVE STATE
+--------------------------------------------------
+
+local function save_state()
+
+    local data = {
+        current = event.state.current,
+        registration_open = event.registration.open
+    }
+
+    local success, message = event.storage.save(
+        "event_state",
+        data
+    )
+
+    if not success then
+        core.log("error",
+            "[Christmas Race] State save failed: "
+            .. tostring(message))
+    end
+
+    return success, message
+end
+
+--------------------------------------------------
+-- GET STATE
+--------------------------------------------------
+
+function event.state.get()
+    return event.state.current
+end
+
+--------------------------------------------------
+-- SET STATE
+--------------------------------------------------
+
+function event.state.set(new_state)
+
+    if not VALID_STATES[new_state] then
+        return false, "Invalid state."
+    end
+
+    local previous = event.state.current
+
+    event.state.current = new_state
+
+    local success, message = save_state()
+
+    if not success then
+        event.state.current = previous
+        return false, message
+    end
+
+    return true, "State updated: " .. new_state
+end
+
+--------------------------------------------------
+-- OPEN REGISTRATION
+--------------------------------------------------
+
+function event.state.open_registration()
+
+    if event.state.current ~= "pending" then
+        return false, "Event is not pending."
+    end
+
+    local previous_state = event.state.current
+    local previous_open = event.registration.open
+
+    event.state.current = "registration"
+    event.registration.open = true
+
+    local success, message = save_state()
+
+    if not success then
+        event.state.current = previous_state
+        event.registration.open = previous_open
+        return false, message
+    end
+
+    return true, "Registrations opened."
+end
+
+--------------------------------------------------
+-- CLOSE REGISTRATION
+--------------------------------------------------
+
+function event.state.close_registration()
+
+    if event.state.current ~= "registration" then
+        return false, "Registrations are not open."
+    end
+
+    local previous_state = event.state.current
+    local previous_open = event.registration.open
+
+    event.state.current = "ready"
+    event.registration.open = false
+
+    local success, message = save_state()
+
+    if not success then
+        event.state.current = previous_state
+        event.registration.open = previous_open
+        return false, message
+    end
+
+    return true, "Registrations closed."
+end
+
+--------------------------------------------------
+-- START EVENT
+--------------------------------------------------
+
+function event.state.start()
+
+    if event.state.current ~= "ready" then
+        return false, "Event is not ready."
+    end
+
+    if event.registration.count() < 1 then
+        return false, "No registered participants."
+    end
+
+    return event.state.set("running")
+end
+
+--------------------------------------------------
+-- PAUSE EVENT
+--------------------------------------------------
+
+function event.state.pause()
+
+    if event.state.current ~= "running" then
+        return false, "Event is not running."
+    end
+
+    return event.state.set("paused")
+end
+
+--------------------------------------------------
+-- RESUME EVENT
+--------------------------------------------------
+
+function event.state.resume()
+
+    if event.state.current ~= "paused" then
+        return false, "Event is not paused."
+    end
+
+    return event.state.set("running")
+end
+
+--------------------------------------------------
+-- FINISH EVENT
+--------------------------------------------------
+
+function event.state.finish()
+
+    if event.state.current ~= "running"
+    and event.state.current ~= "paused" then
+        return false, "Event cannot be finished now."
+    end
+
+    return event.state.set("finished")
+end
+
+--------------------------------------------------
+-- RESET EVENT
+--------------------------------------------------
+
+function event.state.reset()
+
+    local previous_state = event.state.current
+    local previous_open = event.registration.open
+
+    event.state.current = "pending"
+    event.registration.open = false
+
+    local success, message = save_state()
+
+    if not success then
+        event.state.current = previous_state
+        event.registration.open = previous_open
+        return false, message
+    end
+
+    return true, "Event state reset."
+end
+
+--------------------------------------------------
+-- INITIAL SAVE
+--------------------------------------------------
+
+if not event.storage.exists("event_state") then
+    save_state()
+end
+
+--------------------------------------------------
+-- FINALIZATION
+--------------------------------------------------
+
+core.log("action",
+    "[Christmas Race] State recovered: "
+    .. event.state.current
+    .. " | Registrations: "
+    .. (event.registration.open and "open" or "closed"))

@@ -1,0 +1,242 @@
+
+--[[
+    JUST-CRAFT EVENTS
+    Christmas Race 2026
+
+    Archivo: player_data.lua
+
+    Gestion de datos individuales.
+
+    Incluye:
+    - Recuperar datos de participantes.
+    - Actualizar progreso.
+    - Actualizar estado.
+    - Actualizar posicion.
+    - Reiniciar datos individuales.
+    - Guardar cambios permanentemente.
+]]
+
+local event = jc_event.events["christmas_race"]
+
+if not event then
+    core.log("error",
+        "[Christmas Race] No se encontro el evento.")
+    return
+end
+
+if not event.registration or not event.storage then
+    core.log("error",
+        "[Christmas Race] Faltan dependencias de player_data.")
+    return
+end
+
+--------------------------------------------------
+-- INICIALIZAR SISTEMA
+--------------------------------------------------
+
+event.player_data = event.player_data or {}
+
+--------------------------------------------------
+-- GUARDAR DATOS
+--------------------------------------------------
+
+local function save_player_data(player_name)
+
+    local data = event.registration.players[player_name]
+
+    if not data then
+        return false, "Jugador no encontrado."
+    end
+
+    local success, message = event.storage.save(
+        "participants",
+        event.registration.players
+    )
+
+    if not success then
+        core.log("error",
+            "[Christmas Race] Error guardando datos de "
+            .. player_name .. ": " .. tostring(message))
+
+        return false, message
+    end
+
+    return true
+end
+
+--------------------------------------------------
+-- OBTENER DATOS
+--------------------------------------------------
+
+function event.player_data.get(player_name)
+
+    if type(player_name) ~= "string" then
+        return nil
+    end
+
+    return event.registration.players[player_name]
+end
+
+--------------------------------------------------
+-- COMPROBAR EXISTENCIA
+--------------------------------------------------
+
+function event.player_data.exists(player_name)
+
+    return event.player_data.get(player_name) ~= nil
+end
+
+--------------------------------------------------
+-- ACTUALIZAR PROGRESO
+--------------------------------------------------
+
+function event.player_data.set_progress(player_name, progress)
+
+    local data = event.player_data.get(player_name)
+
+    if not data then
+        return false, "Jugador no registrado."
+    end
+
+    if type(progress) ~= "number" or progress < 0 then
+        return false, "Progreso invalido."
+    end
+
+    local previous = data.progress
+
+    data.progress = progress
+
+    local success, message = save_player_data(player_name)
+
+    if not success then
+        data.progress = previous
+        return false, message
+    end
+
+    return true, "Progreso actualizado."
+end
+
+--------------------------------------------------
+-- ACTUALIZAR ESTADO
+--------------------------------------------------
+
+function event.player_data.set_status(player_name, status)
+
+    local data = event.player_data.get(player_name)
+
+    if not data then
+        return false, "Jugador no registrado."
+    end
+
+    if type(status) ~= "string" or status == "" then
+        return false, "Estado invalido."
+    end
+
+    local previous = data.status
+
+    data.status = status
+
+    local success, message = save_player_data(player_name)
+
+    if not success then
+        data.status = previous
+        return false, message
+    end
+
+    return true, "Estado actualizado."
+end
+
+--------------------------------------------------
+-- ACTUALIZAR POSICION
+--------------------------------------------------
+
+function event.player_data.set_position(player_name, position)
+
+    local data = event.player_data.get(player_name)
+
+    if not data then
+        return false, "Jugador no registrado."
+    end
+
+    if position ~= nil and
+    (type(position) ~= "number" or position < 1
+    or position % 1 ~= 0) then
+        return false, "Posicion invalida."
+    end
+
+    local previous = data.position
+
+    data.position = position
+
+    local success, message = save_player_data(player_name)
+
+    if not success then
+        data.position = previous
+        return false, message
+    end
+
+    return true, "Posicion actualizada."
+end
+
+--------------------------------------------------
+-- OBTENER RESUMEN
+--------------------------------------------------
+
+function event.player_data.get_summary(player_name)
+
+    local data = event.player_data.get(player_name)
+
+    if not data then
+        return nil
+    end
+
+    return {
+        name = data.name,
+        registered_at = data.registered_at,
+        status = data.status,
+        progress = data.progress,
+        position = data.position
+    }
+end
+
+--------------------------------------------------
+-- REINICIAR DATOS INDIVIDUALES
+--------------------------------------------------
+
+function event.player_data.reset(player_name)
+
+    local data = event.player_data.get(player_name)
+
+    if not data then
+        return false, "Jugador no registrado."
+    end
+
+    local previous = {
+        status = data.status,
+        progress = data.progress,
+        position = data.position
+    }
+
+    data.status = "registered"
+    data.progress = 0
+    data.position = nil
+
+    local success, message = save_player_data(player_name)
+
+    if not success then
+        data.status = previous.status
+        data.progress = previous.progress
+        data.position = previous.position
+
+        return false, message
+    end
+
+    return true, "Datos del participante reiniciados."
+end
+
+--------------------------------------------------
+-- FINALIZACION
+--------------------------------------------------
+
+core.log("action",
+    "[Christmas Race] Sistema de datos de participantes cargado.")

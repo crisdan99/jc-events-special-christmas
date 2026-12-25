@@ -1,0 +1,164 @@
+
+--[[
+    JUST-CRAFT EVENTS
+    Christmas Race 2026
+
+    Archivo: storage.lua
+
+    Sistema de almacenamiento permanente.
+
+    Funciones:
+    - Guardar datos.
+    - Recuperar datos.
+    - Eliminar datos.
+    - Comprobar registros almacenados.
+    - Mantener los datos entre reinicios.
+]]
+
+local event = jc_event.events["christmas_race"]
+
+if not event then
+    core.log("error",
+        "[Christmas Race] No se encontro el evento.")
+    return
+end
+
+--------------------------------------------------
+-- INICIALIZAR ALMACENAMIENTO
+--------------------------------------------------
+
+local mod_storage = core.get_mod_storage()
+
+event.storage = event.storage or {}
+
+local PREFIX = "christmas_race:"
+
+--------------------------------------------------
+-- GUARDAR DATOS
+--------------------------------------------------
+
+function event.storage.save(key, data)
+
+    if type(key) ~= "string" or key == "" then
+        return false, "Clave invalida."
+    end
+
+    local success, serialized = pcall(
+        core.serialize,
+        data
+    )
+
+    if not success or type(serialized) ~= "string" then
+        return false, "No se pudieron serializar los datos."
+    end
+
+    mod_storage:set_string(
+        PREFIX .. key,
+        serialized
+    )
+
+    return true, "Datos guardados correctamente."
+end
+
+--------------------------------------------------
+-- RECUPERAR DATOS
+--------------------------------------------------
+
+function event.storage.load(key, default_value)
+
+    if type(key) ~= "string" or key == "" then
+        return default_value, false
+    end
+
+    local serialized = mod_storage:get_string(
+        PREFIX .. key
+    )
+
+    if serialized == "" then
+        return default_value, false
+    end
+
+    local success, data = pcall(
+        core.deserialize,
+        serialized,
+        true
+    )
+
+    if not success or data == nil then
+
+        core.log("error",
+            "[Christmas Race] Error al recuperar: "
+            .. key)
+
+        return default_value, false
+    end
+
+    return data, true
+end
+
+--------------------------------------------------
+-- ELIMINAR DATOS
+--------------------------------------------------
+
+function event.storage.delete(key)
+
+    if type(key) ~= "string" or key == "" then
+        return false
+    end
+
+    mod_storage:set_string(
+        PREFIX .. key,
+        ""
+    )
+
+    return true
+end
+
+--------------------------------------------------
+-- COMPROBAR EXISTENCIA
+--------------------------------------------------
+
+function event.storage.exists(key)
+
+    if type(key) ~= "string" or key == "" then
+        return false
+    end
+
+    return mod_storage:get_string(
+        PREFIX .. key
+    ) ~= ""
+end
+
+--------------------------------------------------
+-- VERSION DEL ALMACENAMIENTO
+--------------------------------------------------
+
+local STORAGE_VERSION = 1
+
+local version = mod_storage:get_int(
+    PREFIX .. "version"
+)
+
+if version == 0 then
+
+    mod_storage:set_int(
+        PREFIX .. "version",
+        STORAGE_VERSION
+    )
+
+    core.log("action",
+        "[Christmas Race] Almacenamiento inicializado.")
+
+elseif version ~= STORAGE_VERSION then
+
+    core.log("warning",
+        "[Christmas Race] Version de almacenamiento diferente: "
+        .. version)
+end
+
+--------------------------------------------------
+-- FINALIZACION
+--------------------------------------------------
+
+core.log("action",
+    "[Christmas Race] Sistema de almacenamiento cargado.")

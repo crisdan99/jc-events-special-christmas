@@ -1,0 +1,261 @@
+
+--[[
+    JUST-CRAFT EVENTS
+    Christmas Race 2026
+
+    Archivo: admin.lua
+
+    Sistema de administracion.
+
+    Funciones:
+    - Abrir inscripciones.
+    - Cerrar inscripciones.
+    - Iniciar carrera.
+    - Pausar carrera.
+    - Reanudar carrera.
+    - Finalizar evento.
+    - Consultar estado.
+    - Consultar participantes.
+
+    Permiso requerido:
+    server
+]]
+
+local event = jc_event.events["christmas_race"]
+
+if not event then
+    core.log("error",
+        "[Christmas Race] No se encontro el evento.")
+    return
+end
+
+--------------------------------------------------
+-- FUNCION DE RESPUESTA
+--------------------------------------------------
+
+local function execute_action(name, action)
+
+    local success, message = action()
+
+    if success then
+        core.chat_send_player(name,
+            "[Christmas Race] " .. message)
+    else
+        core.chat_send_player(name,
+            "[Christmas Race] Error: " .. message)
+    end
+end
+
+--------------------------------------------------
+-- ABRIR INSCRIPCIONES
+--------------------------------------------------
+
+core.register_chatcommand("jcr_open", {
+    description = "Abrir las inscripciones de Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.open_registration()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- CERRAR INSCRIPCIONES
+--------------------------------------------------
+
+core.register_chatcommand("jcr_close", {
+    description = "Cerrar las inscripciones de Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.close_registration()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- INICIAR CARRERA
+--------------------------------------------------
+
+core.register_chatcommand("jcr_start", {
+    description = "Iniciar Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.start()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- PAUSAR CARRERA
+--------------------------------------------------
+
+core.register_chatcommand("jcr_pause", {
+    description = "Pausar Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.pause()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- REANUDAR CARRERA
+--------------------------------------------------
+
+core.register_chatcommand("jcr_resume", {
+    description = "Reanudar Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.resume()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- FINALIZAR EVENTO
+--------------------------------------------------
+
+core.register_chatcommand("jcr_finish", {
+    description = "Finalizar Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.finish()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- CONSULTAR ESTADO
+--------------------------------------------------
+
+core.register_chatcommand("jcr_status", {
+    description = "Consultar el estado de Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        local state = event.state.get()
+        local participants = event.registration.count()
+
+        core.chat_send_player(name,
+            "========== CHRISTMAS RACE ==========")
+
+        core.chat_send_player(name,
+            "Evento: " .. event.name)
+
+        core.chat_send_player(name,
+            "Edicion: " .. event.edition)
+
+        core.chat_send_player(name,
+            "Estado: " .. state)
+
+        core.chat_send_player(name,
+            "Participantes: " .. participants)
+
+        core.chat_send_player(name,
+            "Inscripciones: "
+            .. (event.registration.open and "Abiertas" or "Cerradas"))
+
+        core.chat_send_player(name,
+            "====================================")
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- CONSULTAR PARTICIPANTES
+--------------------------------------------------
+
+core.register_chatcommand("jcr_players", {
+    description = "Consultar los participantes inscritos.",
+    privs = {server = true},
+
+    func = function(name)
+
+        local players = event.registration.get_players()
+
+        core.chat_send_player(name,
+            "===== PARTICIPANTES CHRISTMAS RACE =====")
+
+        if #players == 0 then
+
+            core.chat_send_player(name,
+                "Todavia no hay participantes inscritos.")
+
+        else
+
+            for index, player in ipairs(players) do
+
+                core.chat_send_player(name,
+                    index .. ". " .. player.name
+                    .. " | Estado: " .. player.status
+                    .. " | Progreso: " .. player.progress)
+
+            end
+        end
+
+        core.chat_send_player(name,
+            "Total: " .. #players)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- REINICIAR EVENTO
+--------------------------------------------------
+
+core.register_chatcommand("jcr_reset", {
+    description = "Reiniciar el estado de Christmas Race.",
+    privs = {server = true},
+
+    func = function(name)
+
+        execute_action(name, function()
+            return event.state.reset()
+        end)
+
+        return true
+    end
+})
+
+--------------------------------------------------
+-- FINALIZACION
+--------------------------------------------------
+
+core.log("action",
+    "[Christmas Race] Sistema administrativo cargado.")
+
+core.log("action",
+    "[Christmas Race] Comandos administrativos registrados.")
